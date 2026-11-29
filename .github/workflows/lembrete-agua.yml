@@ -1,0 +1,21 @@
+name: Lembrete de água
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # a cada 15 minutos (o GitHub pode atrasar um pouco)
+  workflow_dispatch: {}       # botão "Run workflow" para testar
+concurrency: { group: lembrete-agua, cancel-in-progress: false }
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/lembrete }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --no-audit --no-fund
+        working-directory: tools/lembrete
+      - run: node enviar.mjs
+        working-directory: tools/lembrete
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

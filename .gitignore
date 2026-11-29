@@ -7,3 +7,8 @@ treino.html
 
 # Configurações locais
 .claude/
+
+# chave secreta do Firebase (vai só no segredo do GitHub, nunca no repositório)
+*firebase-adminsdk*.json
+service-account*.json
+tools/lembrete/node_modules/

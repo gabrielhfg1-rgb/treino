@@ -701,6 +701,12 @@ h1,h2,h3{font-weight:700;letter-spacing:.02em}
 .al-sl input:disabled{opacity:.4}
 .al-row{display:flex;align-items:center;gap:8px}
 .al-row .btn svg{width:16px;height:16px}
+/* lembrete de água */
+.rm-hours{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rm-hours .flt-l{width:100%}
+.rm-hours label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+.rm-hours select{border:1px solid var(--line);background:rgba(5,7,18,.7);color:var(--fg);border-radius:10px;padding:8px 10px;font:inherit;font-variant-numeric:tabular-nums}
+.health-remind{margin-top:0}
 /* ajustes para a fonte técnica, que é mais larga */
 .hero h1{font-size:clamp(2.1rem,10vw,3rem);line-height:.95;overflow-wrap:normal}
 .big b{font-size:clamp(3.4rem,17vw,4.6rem)}
@@ -758,6 +764,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const clone = o => JSON.parse(JSON.stringify(o));
 const uid = () => Math.random().toString(36).slice(2, 9);
 const icon = {
+  bell:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   eye:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   eyeOff:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>',
   lock:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
@@ -793,6 +800,7 @@ function localValue(path){
   if (c === 'logs') return trainLog[id];
   if (c === 'water') return waterLog[id];
   if (c === 'measures'){ const m = measures.find(x => x.id === id); if (!m) return undefined; const b = clone(m); delete b.id; return b; }
+  return local.get(path);
 }
 function pushPath(path){
   const v = localValue(path), c = path.split('/')[0];
@@ -842,6 +850,11 @@ async function init(){
   if (location.hash === '#corpo') view = 'body';
   if (location.hash === '#treino') view = 'today';
   if (location.hash === '#saude') view = 'health';
+  if (/[?&]beber=1/.test(location.search)){
+    wantDrink = true; view = 'health';
+    try { history.replaceState(null, '', location.pathname + '#saude'); } catch(e){}
+    setTimeout(() => { if (wantDrink && loaded) doWantDrink(); }, 6000);   // sem resposta da conta: registra mesmo assim
+  }
   if (location.hash === '#plano'){ view = 'plan'; fGoal = null; setTimeout(loadTemplates); }
   if (plan) loaded = true;
   render();
@@ -855,7 +868,7 @@ async function init(){
     account = {name:user.displayName || (user.email || '').split('@')[0], email:user.email || ''};
     d = cloud.db;
   } else noCloud = true;
-  if (!d){ mode = 'local'; loaded = true; render(); return; }
+  if (!d){ mode = 'local'; loaded = true; render(); if (wantDrink) doWantDrink(); return; }
   db = d; mode = 'db';
   flushPending();
   // uma vez por aparelho: manda para a conta o que só existe aqui (salvo por versões antigas do app)
@@ -869,6 +882,9 @@ async function init(){
     if (!s.metadata.fromCache || s.exists || plan) loaded = true;       // não mostra "sem plano" antes de a conta responder
     if (['today','prog','health','plan'].includes(view)) render();
   }, () => { clearTimeout(t); loaded = true; render(); toast('Não deu para ler sua conta agora. O que você salvar será enviado depois.'); });
+  db.doc('reminders/water').onSnapshot(s => {
+    if (s.exists && !s.metadata.hasPendingWrites){ remind = Object.assign({}, REMIND_DEF, clone(s.data())); local.set('reminders/water', remind); if (view === 'health') render(); }
+  }, () => {});
   db.doc('profile/me').onSnapshot(s => {
     if (s.exists && !s.metadata.hasPendingWrites){ profile = clone(s.data()); local.set('profile/me', profile); if (view === 'body' || view === 'health' || view === 'prog') render(); }
     else if (!s.exists && !s.metadata.fromCache && profile) pushPath('profile/me');
@@ -892,6 +908,7 @@ async function init(){
     if (!s.metadata.fromCache) fill('water', new Set(Object.keys(h)), Object.entries(waterLog));
     for (const [k, v] of Object.entries(waterLog)) if (!(k in h) && v && (backfill || pend.has('water/' + k))) h[k] = v;
     waterLog = h; local.set('water', waterLog);
+    if (wantDrink && !s.metadata.fromCache) doWantDrink();
     if (view === 'health' || view === 'prog') render();
   }, () => {});
   db.collection('logs').onSnapshot(s => {
@@ -1093,6 +1110,7 @@ function topbar(noAcct){
   return `<div class="topbar"><span class="brand"><i></i>Treino do dia</span><span class="tb-right"><span class="eyebrow">${esc(WD[today.getDay()] + ' · ' + today.getDate() + ' ' + MONTHS[today.getMonth()].slice(0,3))}</span>${noAcct ? '' : `<button class="acct" data-act="account" aria-label="Conta e backup">${icon.user}</button>`}</span></div>${view === 'today' || view === 'login' ? installBanner(view === 'login') : ''}`;
 }
 function render(){
+  setTimeout(remindSync, 0);
   renderNav();
   if (view === 'login') return renderLogin();
   if (view === 'templates' || view === 'plan') return renderPlanConfig();
@@ -1611,15 +1629,15 @@ const fmtL = ml => (ml / 1000).toLocaleString('pt-BR', {minimumFractionDigits: 1
 function saveWater(){ local.set('water', waterLog); save('water/' + logKey, waterLog[logKey]); }
 function drink(ml){
   const d = waterLog[logKey] = waterLog[logKey] || {drinks: []};
-  d.drinks = (d.drinks || []).concat(ml); d.ml = d.drinks.reduce((s, x) => s + x, 0);
-  saveWater();
+  d.drinks = (d.drinks || []).concat(ml); d.ml = d.drinks.reduce((s, x) => s + x, 0); d.at = Date.now();
+  saveWater(); refreshWaterNotif();
   const got = waterToday(), goal = waterGoal();
   toast(got >= goal && got - ml < goal ? 'Meta de água batida! 💧' : '+' + ml + ' ml · ' + fmtL(got) + ' de ' + fmtL(goal));
 }
 function undoDrink(){
   const d = waterLog[logKey]; if (!d || !(d.drinks || []).length) return;
   d.drinks = d.drinks.slice(0, -1); d.ml = d.drinks.reduce((s, x) => s + x, 0);
-  saveWater(); toast('Último copo removido');
+  saveWater(); refreshWaterNotif(); toast('Último copo removido');
 }
 function waterRing(got, goal, size){
   const r = 44, C = 2*Math.PI*r, f = Math.min(1, goal ? got/goal : 0);
@@ -1708,7 +1726,7 @@ function dietCard(){
     </div>`;
 }
 function renderHealth(){
-  $('#app').innerHTML = `${topbar()}${waterCard(false)}${dietCard()}
+  $('#app').innerHTML = `${topbar()}${waterCard(false)}${remindBlock()}${dietCard()}
     <div class="foot"><small>${mode === 'db' ? 'A água e as anotações ficam salvas na sua conta.' : 'Salvo só neste aparelho.'}</small></div>`;
 }
 function todayCard(){
@@ -2304,12 +2322,98 @@ function renderAccount(){
       <button class="vid-alt" data-act="mute-set" style="border:0;text-align:left;width:100%"><span class="pb">${isMuted() ? icon.muted : icon.sound}</span><span><b>Som dos vídeos: ${isMuted() ? 'desligado' : 'ligado'}</b><small>${isMuted() ? 'Toque para ligar o som em todos os vídeos' : 'Toque para tocar todos os vídeos sem som'}</small></span></button>
       ${isStandalone() ? '' : `<button class="vid-alt" data-act="install" style="border:0;text-align:left;width:100%"><span class="pb">${icon.down}</span><span><b>Instalar o app</b><small>Ícone na tela inicial, abre como aplicativo</small></span></button>`}
     </div>
+    ${remindBlock()}
     ${alarmBlock()}
     ${account && cloudRef && cloudRef.providers ? pwBlock() : ''}
     ${account ? '<button class="btn danger" data-act="logout">Sair da conta</button>' : ''}
   </div>`;
   el.hidden = false;
 }
+/* ---------- lembrete de beber água (notificação no celular) ---------- */
+const REMIND_DEF = {on:false, start:8, end:22, every:60, tokens:[]};
+let remind = Object.assign({}, REMIND_DEF, local.get('reminders/water') || {});
+let rmMsg = '', rmErr = '', rmBusy = false, wantDrink = false;
+const pushOk = () => 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+function remindGoals(){
+  // o que o "despertador" precisa saber para montar o aviso sem abrir o app
+  const w = weightForCalc(), base = w ? Math.round(w * 35 / 50) * 50 : 2500;
+  const wds = new Set(); (plan && plan.days || []).forEach(d => (d.weekdays || []).forEach(x => wds.add(x)));
+  let tz = 'America/Sao_Paulo'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch(e){}
+  return {goalRest:base, goalTrain:base + 500, trainWds:[...wds].sort(), cup:cupSize(), tz};
+}
+function saveRemind(){ local.set('reminders/water', remind); save('reminders/water', remind); }
+function remindSync(){
+  if (!remind.on || mode !== 'db') return;
+  const g = remindGoals();
+  if (Object.keys(g).some(k => JSON.stringify(g[k]) !== JSON.stringify(remind[k]))){ Object.assign(remind, g); saveRemind(); }
+}
+function waterNotifText(){
+  const got = waterToday(), goal = waterGoal(), cup = cupSize(), left = Math.max(0, goal - got), n = Math.ceil(left / cup);
+  return {title:'💧 Hora da água', body:'Você bebeu ' + fmtL(got) + ' de ' + fmtL(goal) + ' hoje. Faltam ' + fmtL(left) + ' (' + n + ' copo' + (n === 1 ? '' : 's') + ' de ' + cup + ' ml).', action:'Bebi um copo (' + cup + ' ml)'};
+}
+async function showWaterNotif(silent){
+  const reg = await navigator.serviceWorker.ready, t = waterNotifText();
+  return reg.showNotification(t.title, {body:t.body, tag:'agua', renotify:!silent, silent:!!silent, requireInteraction:true,
+    icon:'icons/icon-192.png', badge:'icons/badge-96.png', data:{url:'./#saude'}, actions:[{action:'drink', title:t.action}]});
+}
+// depois de beber, a notificação que está na barra mostra o valor novo (ou some ao bater a meta)
+async function refreshWaterNotif(){
+  try {
+    if (!pushOk() || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready, list = await reg.getNotifications({tag:'agua'});
+    if (!list.length) return;
+    if (waterToday() >= waterGoal()) list.forEach(n => n.close()); else await showWaterNotif(true);
+  } catch(e){}
+}
+function rmRefresh(){ const sh = $('#sheet'); if (sh && !sh.hidden && $('#ac-t')) renderAccount(); else if (view === 'health') render(); }
+async function remindEnable(){
+  rmErr = ''; rmMsg = '';
+  if (!pushOk()){ rmErr = 'Este navegador não aceita notificações. No celular, use o Chrome e instale o app na tela inicial.'; rmRefresh(); return; }
+  if (mode !== 'db' || !cloudRef || !cloudRef.pushToken){ rmErr = 'Entre na sua conta (com internet) para ligar os lembretes.'; rmRefresh(); return; }
+  rmBusy = true; rmRefresh();
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw {code:'push/denied'};
+    const reg = await navigator.serviceWorker.ready;
+    const token = await cloudRef.pushToken(reg);
+    if (!token) throw {code:'push/no-token'};
+    remind = Object.assign({}, remind, remindGoals(), {on:true, tokens:[...new Set([...(remind.tokens || []), token])].slice(-5), lastSent:0});
+    saveRemind();
+    rmMsg = 'Lembretes ligados! Você vai receber um aviso a cada ' + everyTxt(remind.every) + ', das ' + remind.start + 'h às ' + remind.end + 'h, até bater a meta.';
+    showWaterNotif(false).catch(() => {});
+  } catch(e){
+    const c = (e && e.code) || '';
+    rmErr = c === 'push/denied' ? 'As notificações estão bloqueadas. No celular: toque e segure o ícone do app → Informações do app → Notificações → Permitir. Depois tente de novo.'
+      : c === 'push/unsupported' ? 'Este navegador não aceita notificações push. No Android, use o Chrome.'
+      : 'Não deu para ligar agora (' + (c || (e && e.message) || 'erro') + '). Confira a internet e tente de novo.';
+  }
+  rmBusy = false; rmRefresh();
+}
+function everyTxt(m){ return m === 30 ? '30 min' : m === 60 ? '1 hora' : m === 90 ? '1h30' : m === 120 ? '2 horas' : m + ' min'; }
+function remindBlock(){
+  const on = !!remind.on, hrs = (a, b) => Array.from({length:b - a + 1}, (_, i) => a + i);
+  const sel = (k, list) => `<select data-rm="${k}" aria-label="${k === 'start' ? 'Começar às' : 'Parar às'}">${list.map(h => `<option value="${h}" ${+remind[k] === h ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select>`;
+  return `<section class="al-box" id="remind-cfg">
+    <div class="al-top"><span class="pb">${icon.bell}</span><span style="flex:1;min-width:0"><b>Lembrete de beber água</b><small>Aviso no celular, mesmo com o app fechado, até bater a meta</small></span>
+      <button class="switch" data-act="rm-on" role="switch" aria-checked="${on}" aria-label="Lembrete de água ligado" ${rmBusy ? 'disabled' : ''}><i></i></button></div>
+    ${rmBusy ? '<p class="muted" style="margin:0;font-size:.86rem">Ligando… aceite as notificações se o celular perguntar.</p>' : ''}
+    ${rmMsg ? `<p class="lg-msg ok" role="status">${esc(rmMsg)}</p>` : ''}
+    ${rmErr ? `<p class="lg-msg err" role="alert">${esc(rmErr)}</p>` : ''}
+    <div class="rm-hours"><span class="flt-l">Horário</span><label>das ${sel('start', hrs(5, 14))}</label><label>até ${sel('end', hrs(15, 24))}</label></div>
+    <div class="flt"><span class="flt-l">Avisar a cada</span><div class="chips flt-c" role="group" aria-label="Intervalo">${[30, 60, 90, 120].map(m => `<button class="chip" data-act="rm-every" data-v="${m}" aria-pressed="${+remind.every === m}"><b>${everyTxt(m)}</b></button>`).join('')}</div></div>
+    <div class="al-row"><small class="muted" style="flex:1">Se você beber um copo, o próximo aviso espera o intervalo de novo.</small>
+      <button class="btn" data-act="rm-test" ${pushOk() ? '' : 'disabled'}>${icon.bell} Testar</button></div>
+  </section>`;
+}
+function doWantDrink(){
+  if (!wantDrink) return; wantDrink = false;
+  drink(cupSize()); view = 'health'; render(); window.scrollTo(0, 0);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+  const m = ev.data || {};
+  if (m.type === 'drink'){ drink(cupSize()); view = 'health'; render(); window.scrollTo(0, 0); }
+  else if (m.type === 'open-health'){ view = 'health'; render(); window.scrollTo(0, 0); }
+});
 /* ---------- alarme do descanso (configurações) ---------- */
 function alarmBlock(){
   const c = alarmCfg();
@@ -2452,6 +2556,9 @@ document.addEventListener('click', ev => {
   if (a === 'tplopen'){ tplOpen = b.dataset.id; tplConfirm = false; renderTplSheet(); return; }
   if (a === 'tpluse'){ if (tplConfirm) applyTemplate(); else { tplConfirm = true; renderTplSheet(); } return; }
   if (a === 'peek'){ togglePeek(b); return; }
+  if (a === 'rm-on'){ if (remind.on){ remind = Object.assign({}, remind, {on:false}); saveRemind(); rmMsg = 'Lembretes desligados.'; rmErr = ''; rmRefresh(); } else remindEnable(); return; }
+  if (a === 'rm-every'){ remind = Object.assign({}, remind, {every:+b.dataset.v}); saveRemind(); rmRefresh(); return; }
+  if (a === 'rm-test'){ (async () => { try { if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw 0; await showWaterNotif(false); rmErr = ''; rmMsg = 'Notificação de teste enviada: veja a barra do celular.'; } catch(e){ rmMsg = ''; rmErr = 'As notificações estão bloqueadas para o app. Libere nas configurações do celular.'; } rmRefresh(); })(); return; }
   if (a === 'al-on'){ const c = alarmCfg(); c.on = !c.on; setAlarmCfg(c); renderAccount(); if (c.on){ audioOn(); tone(audio.currentTime + 0.02, 988, 0.16, c.min); } return; }
   if (a === 'al-vib'){ const c = alarmCfg(); c.vib = !c.vib; setAlarmCfg(c); b.setAttribute('aria-pressed', c.vib); if (c.vib) try{ navigator.vibrate && navigator.vibrate(150); }catch(e){} return; }
   if (a === 'al-test'){ audioOn(); playAlarm(); return; }
@@ -2536,6 +2643,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.id === 'sh-load'){ const ex = findEx(openId); if (ex){ ex.load = t.value; savePlan(); if ((log.sets[ex.id] || 0) > 0) saveLog(); } return; }
   if (t.id === 'ed-q'){ edQuery = t.value; applyEdFilter(); return; }
+  if (t.dataset.rm){ remind = Object.assign({}, remind, {[t.dataset.rm]: +t.value}); saveRemind(); return; }
   if (t.dataset.al){
     const c = alarmCfg(), k = t.dataset.al, o = k === 'min' ? 'max' : 'min'; c[k] = +t.value;
     // mínimo nunca passa do máximo

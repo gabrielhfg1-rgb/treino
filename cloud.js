@@ -101,6 +101,12 @@ async function start() {
       await A.reauthenticateWithPopup(u, provider);
       await A.linkWithCredential(u, A.EmailAuthProvider.credential(u.email, next));
     },
+    // notificações (lembrete de água): devolve o endereço deste aparelho para receber avisos
+    async pushToken(reg) {
+      const M = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-messaging.js`);
+      if (!(await M.isSupported())) throw { code: 'push/unsupported' };
+      return M.getToken(M.getMessaging(app), { serviceWorkerRegistration: reg });
+    },
     signOut: () => A.signOut(auth),
   };
 }
