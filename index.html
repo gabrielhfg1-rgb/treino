@@ -909,6 +909,7 @@ async function init(){
     for (const [k, v] of Object.entries(waterLog)) if (!(k in h) && v && (backfill || pend.has('water/' + k))) h[k] = v;
     waterLog = h; local.set('water', waterLog);
     if (wantDrink && !s.metadata.fromCache) doWantDrink();
+    else if (!s.metadata.fromCache && !refreshWaterNotif.done){ refreshWaterNotif.done = true; refreshWaterNotif(); }
     if (view === 'health' || view === 'prog') render();
   }, () => {});
   db.collection('logs').onSnapshot(s => {
@@ -2356,13 +2357,14 @@ async function showWaterNotif(silent){
   return reg.showNotification(t.title, {body:t.body, tag:'agua', renotify:!silent, silent:!!silent, requireInteraction:true,
     icon:'icons/icon-192.png', badge:'icons/badge-96.png', data:{url:'./#saude'}, actions:[{action:'drink', title:t.action}]});
 }
-// depois de beber, a notificação que está na barra mostra o valor novo (ou some ao bater a meta)
+// a notificação fica "fixada" na barra enquanto o lembrete estiver ligado e a meta não for batida:
+// a cada copo ela só muda o texto (sem tocar de novo) e some quando a meta é batida
 async function refreshWaterNotif(){
   try {
     if (!pushOk() || Notification.permission !== 'granted') return;
     const reg = await navigator.serviceWorker.ready, list = await reg.getNotifications({tag:'agua'});
-    if (!list.length) return;
-    if (waterToday() >= waterGoal()) list.forEach(n => n.close()); else await showWaterNotif(true);
+    if (waterToday() >= waterGoal()){ list.forEach(n => n.close()); return; }
+    if (list.length || remind.on) await showWaterNotif(true);
   } catch(e){}
 }
 function rmRefresh(){ const sh = $('#sheet'); if (sh && !sh.hidden && $('#ac-t')) renderAccount(); else if (view === 'health') render(); }
@@ -2556,7 +2558,7 @@ document.addEventListener('click', ev => {
   if (a === 'tplopen'){ tplOpen = b.dataset.id; tplConfirm = false; renderTplSheet(); return; }
   if (a === 'tpluse'){ if (tplConfirm) applyTemplate(); else { tplConfirm = true; renderTplSheet(); } return; }
   if (a === 'peek'){ togglePeek(b); return; }
-  if (a === 'rm-on'){ if (remind.on){ remind = Object.assign({}, remind, {on:false}); saveRemind(); rmMsg = 'Lembretes desligados.'; rmErr = ''; rmRefresh(); } else remindEnable(); return; }
+  if (a === 'rm-on'){ if (remind.on){ remind = Object.assign({}, remind, {on:false}); saveRemind(); if (pushOk()) navigator.serviceWorker.ready.then(r => r.getNotifications({tag:'agua'})).then(l => l.forEach(n => n.close())).catch(() => {}); rmMsg = 'Lembretes desligados.'; rmErr = ''; rmRefresh(); } else remindEnable(); return; }
   if (a === 'rm-every'){ remind = Object.assign({}, remind, {every:+b.dataset.v}); saveRemind(); rmRefresh(); return; }
   if (a === 'rm-test'){ (async () => { try { if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw 0; await showWaterNotif(false); rmErr = ''; rmMsg = 'Notificação de teste enviada: veja a barra do celular.'; } catch(e){ rmMsg = ''; rmErr = 'As notificações estão bloqueadas para o app. Libere nas configurações do celular.'; } rmRefresh(); })(); return; }
   if (a === 'al-on'){ const c = alarmCfg(); c.on = !c.on; setAlarmCfg(c); renderAccount(); if (c.on){ audioOn(); tone(audio.currentTime + 0.02, 988, 0.16, c.min); } return; }

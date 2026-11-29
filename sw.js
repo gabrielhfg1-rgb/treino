@@ -1,6 +1,6 @@
 // Deixa o app abrir mesmo sem internet (os dados vêm da cópia do Firebase no aparelho).
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares atualizarem.
-const CACHE = 'treino-v16';
+const CACHE = 'treino-v17';
 const FILES = ['./', './index.html', './cloud.js', './firebase-config.js', './manifest.webmanifest', './templates.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/badge-96.png'];
 
@@ -40,7 +40,7 @@ self.addEventListener('push', e => {
   }));
 });
 self.addEventListener('notificationclick', e => {
-  e.notification.close();
+  // não fecha: a notificação fica na barra e o app atualiza o texto depois de registrar o copo
   const drink = e.action === 'drink';
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
