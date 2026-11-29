@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: '*/15 * * * *'   # a cada 15 minutos (o GitHub pode atrasar um pouco)
   workflow_dispatch: {}       # botão "Run workflow" para testar
+  push:                       # roda também quando o despertador é atualizado
+    branches: [main]
+    paths: ['tools/lembrete/**', '.github/workflows/lembrete-agua.yml']
 concurrency: { group: lembrete-agua, cancel-in-progress: false }
 jobs:
   enviar:
