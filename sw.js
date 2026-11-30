@@ -1,6 +1,6 @@
 // Deixa o app abrir mesmo sem internet (os dados vêm da cópia do Firebase no aparelho).
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares atualizarem.
-const CACHE = 'treino-v19';
+const CACHE = 'treino-v20';
 const FILES = ['./', './index.html', './cloud.js', './firebase-config.js', './manifest.webmanifest', './templates.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/badge-96.png'];
 
@@ -48,11 +48,17 @@ self.addEventListener('push', e => {
   try { p = e.data ? e.data.json() : {}; } catch (_) { p = {}; }
   e.waitUntil(showWater(p.data || p, false));
 });
-// "Limpar tudo" ou arrastar para o lado: volta para a barra (fica fixa até bater a meta)
+// "Limpar tudo" ou arrastar para o lado: volta para a barra 10 segundos depois (até bater a meta)
+const BACK_MS = 10000;
 self.addEventListener('notificationclose', e => {
   const d = e.notification.data;
   if (e.notification.tag !== 'agua' || !canKeep(d)) return;
-  e.waitUntil(showWater(d, true));
+  e.waitUntil((async () => {
+    await new Promise(r => setTimeout(r, BACK_MS));
+    if (!canKeep(d)) return;
+    const open = await self.registration.getNotifications({ tag: 'agua' });
+    if (!open.length) await showWater(d, true);   // se já chegou um aviso novo, não repete
+  })());
 });
 self.addEventListener('notificationclick', e => {
   const n = e.notification, d = n.data, drink = e.action === 'drink';
