@@ -43,9 +43,14 @@ for (const doc of snap.docs) {
   const goal = (r.trainWds || []).includes(now.wd) ? (+r.goalTrain || 3000) : (+r.goalRest || 2500);
   if (got >= goal) { console.log(tag, 'meta batida'); continue; }
   const cup = +r.cup || 250, left = goal - got, n = Math.ceil(left / cup);
+  // próximo despertar, para a pessoa acompanhar
+  const nextM = start + (Math.floor((now.mins - start) / everyMin) + 1) * everyMin;
+  const everyTxt = everyMin === 30 ? '30 min' : everyMin === 60 ? '1 hora' : everyMin === 90 ? '1h30' : everyMin === 120 ? '2 horas' : everyMin + ' min';
+  const next = `⏰ Próximo: ${nextM < end ? at(nextM) : 'amanhã às ' + at(start)} · a cada ${everyTxt}`;
   const data = {
     kind: 'water', title: '💧 Hora da água',
-    body: `Você bebeu ${fmtL(got)} de ${fmtL(goal)} hoje. Faltam ${fmtL(left)} (${n} copo${n === 1 ? '' : 's'} de ${cup} ml).`,
+    body: `Você bebeu ${fmtL(got)} de ${fmtL(goal)} hoje. Faltam ${fmtL(left)} (${n} copo${n === 1 ? '' : 's'} de ${cup} ml).
+${next}`,
     action: `Bebi um copo (${cup} ml)`,
     // horário do lembrete: fora dele o celular deixa limpar a notificação
     start: String(r.start ?? 8), end: String(r.end ?? 22),
