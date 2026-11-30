@@ -1,6 +1,6 @@
 // Deixa o app abrir mesmo sem internet (os dados vêm da cópia do Firebase no aparelho).
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares atualizarem.
-const CACHE = 'treino-v17';
+const CACHE = 'treino-v18';
 const FILES = ['./', './index.html', './cloud.js', './firebase-config.js', './manifest.webmanifest', './templates.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/badge-96.png'];
 
@@ -24,25 +24,45 @@ self.addEventListener('fetch', e => {
   );
 });
 
-// ---------- lembrete de água (notificação vinda da conta) ----------
+// ---------- lembrete de água (notificação fixa na barra) ----------
+const today = () => new Date().toLocaleDateString('sv');
+// mostra (ou atualiza) a notificação; "silent" só troca o texto, sem tocar de novo
+function showWater(d, silent) {
+  const data = { url: './#saude', title: d.title || '💧 Hora da água', body: d.body || 'Beba um copo de água.',
+    action: d.action || 'Bebi um copo', start: +d.start || 0, end: +d.end || 24, day: d.day || today() };
+  return self.registration.showNotification(data.title, {
+    body: data.body, tag: 'agua', renotify: !silent, silent: !!silent, requireInteraction: true,
+    icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+    vibrate: silent ? undefined : [200, 100, 200],
+    data, actions: [{ action: 'drink', title: data.action }],
+  });
+}
+// pode voltar para a barra? só no mesmo dia (o texto é de hoje) e dentro do horário do lembrete
+function canKeep(d) {
+  if (!d || d.day !== today()) return false;
+  const h = new Date().getHours();
+  return h >= (+d.start || 0) && h < (+d.end || 24);
+}
 self.addEventListener('push', e => {
   let p = {};
   try { p = e.data ? e.data.json() : {}; } catch (_) { p = {}; }
-  const d = p.data || p;
-  const title = d.title || '💧 Hora da água';
-  e.waitUntil(self.registration.showNotification(title, {
-    body: d.body || 'Beba um copo de água.',
-    tag: 'agua', renotify: true, requireInteraction: true,
-    icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
-    vibrate: [200, 100, 200],
-    data: { url: './#saude' },
-    actions: [{ action: 'drink', title: d.action || 'Bebi um copo' }],
-  }));
+  e.waitUntil(showWater(p.data || p, false));
+});
+// "Limpar tudo" ou arrastar para o lado: volta para a barra (fica fixa até bater a meta)
+self.addEventListener('notificationclose', e => {
+  const d = e.notification.data;
+  if (e.notification.tag !== 'agua' || !canKeep(d)) return;
+  e.waitUntil(showWater(d, true));
 });
 self.addEventListener('notificationclick', e => {
-  // não fecha: a notificação fica na barra e o app atualiza o texto depois de registrar o copo
-  const drink = e.action === 'drink';
+  const n = e.notification, d = n.data, drink = e.action === 'drink';
   e.waitUntil((async () => {
+    // o Android pode recolher a notificação ao tocar: coloca de volta (o app atualiza o texto em seguida)
+    if (n.tag === 'agua' && canKeep(d)) {
+      await new Promise(r => setTimeout(r, 400));
+      const open = await self.registration.getNotifications({ tag: 'agua' });
+      if (!open.length) await showWater(d, true);
+    }
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = all.find(x => x.url.startsWith(self.registration.scope));
     if (c) {

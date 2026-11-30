@@ -45,6 +45,8 @@ for (const doc of snap.docs) {
     kind: 'water', title: '💧 Hora da água',
     body: `Você bebeu ${fmtL(got)} de ${fmtL(goal)} hoje. Faltam ${fmtL(left)} (${n} copo${n === 1 ? '' : 's'} de ${cup} ml).`,
     action: `Bebi um copo (${cup} ml)`,
+    // horário do lembrete: fora dele o celular deixa limpar a notificação
+    start: String(r.start ?? 8), end: String(r.end ?? 22),
   };
   const keep = [];
   for (const token of tokens) {

@@ -1631,7 +1631,8 @@ function saveWater(){ local.set('water', waterLog); save('water/' + logKey, wate
 function drink(ml){
   const d = waterLog[logKey] = waterLog[logKey] || {drinks: []};
   d.drinks = (d.drinks || []).concat(ml); d.ml = d.drinks.reduce((s, x) => s + x, 0); d.at = Date.now();
-  saveWater(); refreshWaterNotif();
+  // atualiza a notificação agora e de novo logo depois (o Android pode recolhê-la quando o botão é tocado)
+  saveWater(); refreshWaterNotif(); setTimeout(refreshWaterNotif, 1500);
   const got = waterToday(), goal = waterGoal();
   toast(got >= goal && got - ml < goal ? 'Meta de água batida! 💧' : '+' + ml + ' ml · ' + fmtL(got) + ' de ' + fmtL(goal));
 }
@@ -2354,8 +2355,10 @@ function waterNotifText(){
 }
 async function showWaterNotif(silent){
   const reg = await navigator.serviceWorker.ready, t = waterNotifText();
+  // os dados vão junto para o celular conseguir recolocar a notificação se ela for limpa
+  const data = Object.assign({url:'./#saude', start:+remind.start || 8, end:+remind.end || 22, day:new Date().toLocaleDateString('sv')}, t);
   return reg.showNotification(t.title, {body:t.body, tag:'agua', renotify:!silent, silent:!!silent, requireInteraction:true,
-    icon:'icons/icon-192.png', badge:'icons/badge-96.png', data:{url:'./#saude'}, actions:[{action:'drink', title:t.action}]});
+    icon:'icons/icon-192.png', badge:'icons/badge-96.png', data, actions:[{action:'drink', title:t.action}]});
 }
 // a notificação fica "fixada" na barra enquanto o lembrete estiver ligado e a meta não for batida:
 // a cada copo ela só muda o texto (sem tocar de novo) e some quando a meta é batida
