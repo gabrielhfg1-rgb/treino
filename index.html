@@ -15,6 +15,7 @@
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}img{max-width:100%}[hidden]{display:none!important}.rm-diag{margin-top:.6rem;font-size:.82rem}
 .rm-diag summary{cursor:pointer;color:var(--muted,#888)}
 .rm-diag pre{white-space:pre-wrap;margin:.4rem 0 0;font-size:.78rem;max-height:14rem;overflow:auto}
+.rm-tip{font-size:.8rem;margin:.6rem 0 0;line-height:1.4}
 </style>
 <script>window.cloudReady = new Promise(function (r) { window.__cloudResolve = r; }); setTimeout(function () { window.__cloudResolve && window.__cloudResolve(null); }, 20000);</script>
 <script type="module" src="cloud.js"></script>
@@ -2411,6 +2412,7 @@ function remindBlock(){
     <div class="flt"><span class="flt-l">Avisar a cada</span><div class="chips flt-c" role="group" aria-label="Intervalo">${[30, 60, 90, 120].map(m => `<button class="chip" data-act="rm-every" data-v="${m}" aria-pressed="${+remind.every === m}"><b>${everyTxt(m)}</b></button>`).join('')}</div></div>
     <div class="al-row"><small class="muted" style="flex:1">Avisa no início do horário e depois sempre no intervalo escolhido (ex.: 8h, 9h, 10h…), até bater a meta.</small>
       <button class="btn" data-act="rm-test" ${pushOk() ? '' : 'disabled'}>${icon.bell} Testar</button></div>
+    <p class="muted rm-tip">⏰ <b>Para tocar como alarme com o app fechado:</b> segure o ícone do app → <i>Informações do app</i> → <i>Notificações</i> → toque na categoria das notificações → <i>Som</i> e escolha um toque de alarme. Com o app aberto, ele toca o alarme do descanso.</p>
     <details class="rm-diag"><summary>Diagnóstico</summary><pre id="rm-diag">Carregando…</pre></details>
   </section>`;
 }
@@ -2431,6 +2433,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
   const m = ev.data || {};
   if (m.type === 'drink'){ drink(cupSize()); view = 'health'; render(); window.scrollTo(0, 0); }
   else if (m.type === 'open-health'){ view = 'health'; render(); window.scrollTo(0, 0); }
+  else if (m.type === 'water-alarm' && document.visibilityState === 'visible'){ playAlarm(Object.assign({}, alarmCfg(), {on:true, vib:true})); toast('💧 Hora da água! Toque na tela para parar o alarme'); }
 });
 /* ---------- alarme do descanso (configurações) ---------- */
 function alarmBlock(){

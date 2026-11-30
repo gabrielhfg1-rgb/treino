@@ -1,6 +1,6 @@
 // Deixa o app abrir mesmo sem internet (os dados vêm da cópia do Firebase no aparelho).
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares atualizarem.
-const CACHE = 'treino-v21';
+const CACHE = 'treino-v22';
 const FILES = ['./', './index.html', './cloud.js', './firebase-config.js', './manifest.webmanifest', './templates.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/badge-96.png'];
 
@@ -42,7 +42,7 @@ function showWater(d, silent) {
   return self.registration.showNotification(data.title, {
     body: data.body, tag: 'agua', renotify: !silent, silent: !!silent, requireInteraction: true,
     icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
-    vibrate: silent ? undefined : [200, 100, 200],
+    vibrate: silent ? undefined : [600, 250, 600, 250, 600, 250, 1000],   // vibração de alarme
     data, actions: [{ action: 'drink', title: data.action }],
   });
 }
@@ -55,7 +55,12 @@ function canKeep(d) {
 self.addEventListener('push', e => {
   let p = {};
   try { p = e.data ? e.data.json() : {}; } catch (_) { p = {}; }
-  e.waitUntil(showWater(p.data || p, false).then(() => diag(CACHE + ': aviso recebido e mostrado'), err => diag('erro ao mostrar aviso: ' + err)));
+  e.waitUntil(showWater(p.data || p, false).then(async () => {
+    await diag(CACHE + ': aviso recebido e mostrado');
+    // com o app aberto na tela, ele toca o alarme também
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    all.forEach(c => c.postMessage({ type: 'water-alarm' }));
+  }, err => diag('erro ao mostrar aviso: ' + err)));
 });
 // "Limpar tudo" ou arrastar para o lado: volta para a barra 10 segundos depois (até bater a meta)
 const BACK_MS = 10000;
