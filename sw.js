@@ -1,6 +1,6 @@
 // Deixa o app abrir mesmo sem internet (os dados vêm da cópia do Firebase no aparelho).
 // Ao publicar uma versão nova, aumente o número abaixo para os celulares atualizarem.
-const CACHE = 'treino-v20';
+const CACHE = 'treino-v21';
 const FILES = ['./', './index.html', './cloud.js', './firebase-config.js', './manifest.webmanifest', './templates.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/badge-96.png'];
 
@@ -8,7 +8,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== 'diag').map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
@@ -26,10 +26,19 @@ self.addEventListener('fetch', e => {
 
 // ---------- lembrete de água (notificação fixa na barra) ----------
 const today = () => new Date().toLocaleDateString('sv');
+// registro do que aconteceu com a notificação (aparece no app, em Lembrete de água → Diagnóstico)
+async function diag(msg) {
+  try {
+    const c = await caches.open('diag'), r = await c.match('log');
+    const list = r ? await r.json() : [];
+    list.push(new Date().toLocaleTimeString('pt-BR') + ' ' + msg);
+    await c.put('log', new Response(JSON.stringify(list.slice(-25))));
+  } catch (_) {}
+}
 // mostra (ou atualiza) a notificação; "silent" só troca o texto, sem tocar de novo
 function showWater(d, silent) {
   const data = { url: './#saude', title: d.title || '💧 Hora da água', body: d.body || 'Beba um copo de água.',
-    action: d.action || 'Bebi um copo', start: +d.start || 0, end: +d.end || 24, day: d.day || today() };
+    action: d.action || 'Bebi um copo', start: +d.start || 0, end: +d.end || 24, day: d.day || today(), ts: Date.now() };
   return self.registration.showNotification(data.title, {
     body: data.body, tag: 'agua', renotify: !silent, silent: !!silent, requireInteraction: true,
     icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
@@ -46,28 +55,33 @@ function canKeep(d) {
 self.addEventListener('push', e => {
   let p = {};
   try { p = e.data ? e.data.json() : {}; } catch (_) { p = {}; }
-  e.waitUntil(showWater(p.data || p, false));
+  e.waitUntil(showWater(p.data || p, false).then(() => diag(CACHE + ': aviso recebido e mostrado'), err => diag('erro ao mostrar aviso: ' + err)));
 });
 // "Limpar tudo" ou arrastar para o lado: volta para a barra 10 segundos depois (até bater a meta)
 const BACK_MS = 10000;
 self.addEventListener('notificationclose', e => {
   const d = e.notification.data;
-  if (e.notification.tag !== 'agua' || !canKeep(d)) return;
+  if (e.notification.tag !== 'agua') return;
   e.waitUntil((async () => {
+    if (!canKeep(d)) return diag(CACHE + ': apagada, não volta (' + (!d ? 'sem dados' : d.day !== today() ? 'é de outro dia' : 'fora do horário ' + d.start + 'h–' + d.end + 'h') + ')');
+    await diag(CACHE + ': apagada, volta em ' + BACK_MS / 1000 + ' s');
     await new Promise(r => setTimeout(r, BACK_MS));
-    if (!canKeep(d)) return;
+    // se já chegou um aviso mais novo, não repete
     const open = await self.registration.getNotifications({ tag: 'agua' });
-    if (!open.length) await showWater(d, true);   // se já chegou um aviso novo, não repete
+    if (open.some(n => n.data && n.data.ts !== d.ts)) return diag('já tem um aviso novo na barra');
+    try { await showWater(d, true); await diag('notificação recolocada'); }
+    catch (err) { await diag('erro ao recolocar: ' + err); }
   })());
 });
 self.addEventListener('notificationclick', e => {
   const n = e.notification, d = n.data, drink = e.action === 'drink';
   e.waitUntil((async () => {
+    await diag(CACHE + ': tocou ' + (drink ? '"Bebi um copo"' : 'na notificação'));
     // o Android pode recolher a notificação ao tocar: coloca de volta (o app atualiza o texto em seguida)
     if (n.tag === 'agua' && canKeep(d)) {
       await new Promise(r => setTimeout(r, 400));
       const open = await self.registration.getNotifications({ tag: 'agua' });
-      if (!open.length) await showWater(d, true);
+      if (!open.some(x => x.data && x.data.ts !== d.ts)) await showWater(d, true);
     }
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const c = all.find(x => x.url.startsWith(self.registration.scope));

@@ -12,7 +12,10 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}img{max-width:100%}[hidden]{display:none!important}.rm-diag{margin-top:.6rem;font-size:.82rem}
+.rm-diag summary{cursor:pointer;color:var(--muted,#888)}
+.rm-diag pre{white-space:pre-wrap;margin:.4rem 0 0;font-size:.78rem;max-height:14rem;overflow:auto}
+</style>
 <script>window.cloudReady = new Promise(function (r) { window.__cloudResolve = r; }); setTimeout(function () { window.__cloudResolve && window.__cloudResolve(null); }, 20000);</script>
 <script type="module" src="cloud.js"></script>
 <title>Treino do Dia</title>
@@ -2408,8 +2411,18 @@ function remindBlock(){
     <div class="flt"><span class="flt-l">Avisar a cada</span><div class="chips flt-c" role="group" aria-label="Intervalo">${[30, 60, 90, 120].map(m => `<button class="chip" data-act="rm-every" data-v="${m}" aria-pressed="${+remind.every === m}"><b>${everyTxt(m)}</b></button>`).join('')}</div></div>
     <div class="al-row"><small class="muted" style="flex:1">Avisa no início do horário e depois sempre no intervalo escolhido (ex.: 8h, 9h, 10h…), até bater a meta.</small>
       <button class="btn" data-act="rm-test" ${pushOk() ? '' : 'disabled'}>${icon.bell} Testar</button></div>
+    <details class="rm-diag"><summary>Diagnóstico</summary><pre id="rm-diag">Carregando…</pre></details>
   </section>`;
 }
+// mostra o registro que o service worker guarda (o que aconteceu com a notificação no celular)
+async function fillDiag(){
+  const el = $('#rm-diag'); if (!el) return;
+  let txt = 'Nada registrado ainda. Toque em Testar, apague a notificação e volte aqui.';
+  try { const r = await (await caches.open('diag')).match('log'); if (r){ const l = await r.json(); if (l.length) txt = l.slice().reverse().join('\n'); } } catch(e){ txt = 'Não deu para ler o registro.'; }
+  const perm = 'Notification' in window ? Notification.permission : 'sem suporte';
+  el.textContent = 'Permissão: ' + perm + ' · agora: ' + new Date().toLocaleTimeString('pt-BR') + '\n\n' + txt;
+}
+document.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('rm-diag') && e.target.open) fillDiag(); }, true);
 function doWantDrink(){
   if (!wantDrink) return; wantDrink = false;
   drink(cupSize()); view = 'health'; render(); window.scrollTo(0, 0);
