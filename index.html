@@ -2406,7 +2406,7 @@ function remindBlock(){
     ${rmErr ? `<p class="lg-msg err" role="alert">${esc(rmErr)}</p>` : ''}
     <div class="rm-hours"><span class="flt-l">Horário</span><label>das ${sel('start', hrs(5, 14))}</label><label>até ${sel('end', hrs(15, 24))}</label></div>
     <div class="flt"><span class="flt-l">Avisar a cada</span><div class="chips flt-c" role="group" aria-label="Intervalo">${[30, 60, 90, 120].map(m => `<button class="chip" data-act="rm-every" data-v="${m}" aria-pressed="${+remind.every === m}"><b>${everyTxt(m)}</b></button>`).join('')}</div></div>
-    <div class="al-row"><small class="muted" style="flex:1">Se você beber um copo, o próximo aviso espera o intervalo de novo.</small>
+    <div class="al-row"><small class="muted" style="flex:1">Avisa no início do horário e depois sempre no intervalo escolhido (ex.: 8h, 9h, 10h…), até bater a meta.</small>
       <button class="btn" data-act="rm-test" ${pushOk() ? '' : 'disabled'}>${icon.bell} Testar</button></div>
   </section>`;
 }

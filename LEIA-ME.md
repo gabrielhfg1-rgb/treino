@@ -101,7 +101,7 @@ No botão de conta tem **Baixar backup**, que gera um arquivo com tudo: plano, t
 
 ## Lembrete de beber água (notificações)
 
-- No app: aba **Saúde** (ou Configurações) → **Lembrete de beber água**. Escolha o horário e o intervalo.
+- No app: aba **Saúde** (ou Configurações) → **Lembrete de beber água**. Escolha o horário e o intervalo: o primeiro aviso sai no início do horário (ex.: 8h) e depois sempre no intervalo (9h, 10h…), até bater a meta. O GitHub pode atrasar alguns minutos.
 - Quem manda os avisos é o GitHub Actions (`.github/workflows/lembrete-agua.yml`), a cada 15 minutos, usando `tools/lembrete/enviar.mjs`.
 - Ele precisa do segredo **FIREBASE_SERVICE_ACCOUNT** no GitHub (Settings → Secrets and variables → Actions) com o conteúdo do arquivo de chave da conta de serviço do Firebase. Esse arquivo **nunca** vai para o repositório.
 - O GitHub pausa tarefas agendadas depois de 60 dias sem mudanças no repositório; se isso acontecer, ele manda um e-mail e é só reativar em **Actions**.

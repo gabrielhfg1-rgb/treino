@@ -1,6 +1,6 @@
 // "Despertador" do lembrete de água: roda no GitHub Actions a cada 15 minutos.
-// Para cada conta com o lembrete ligado, vê se está no horário, se já passou o
-// intervalo e se a meta do dia ainda não foi batida; aí manda a notificação.
+// Para cada conta com o lembrete ligado, manda a notificação em horários fixos:
+// no início do horário (ex.: 8h) e depois a cada intervalo, até bater a meta do dia.
 import admin from 'firebase-admin';
 
 const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -32,12 +32,14 @@ for (const doc of snap.docs) {
   try { now = localNow(r.tz || 'America/Sao_Paulo'); } catch { now = localNow('America/Sao_Paulo'); }
   const start = (+r.start || 8) * 60, end = (+r.end || 22) * 60;
   if (now.mins < start || now.mins >= end) { console.log(tag, `fora do horário (${r.start}h–${r.end}h)`); continue; }
-  const every = (+r.every || 60) * 60000, t = Date.now(), slack = 7 * 60000;   // o GitHub pode atrasar alguns minutos
-  if (r.lastSent && t - r.lastSent < every - slack) { console.log(tag, `último aviso há ${Math.round((t - r.lastSent) / 60000)} min`); continue; }
+  // horários fixos: o primeiro no início (ex.: 8h) e depois um a cada intervalo (9h, 10h...)
+  const everyMin = +r.every || 60, every = everyMin * 60000, t = Date.now();
+  const slot = `${now.date}#${Math.floor((now.mins - start) / everyMin)}`;
+  const at = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  if (r.lastSlot === slot) { console.log(tag, `aviso das ${at(start + Math.floor((now.mins - start) / everyMin) * everyMin)} já enviado`); continue; }
   const w = await db.doc(`users/${uid}/water/${now.date}`).get();
   const wd = w.exists ? w.data() : {};
   const got = +wd.ml || (wd.drinks || []).reduce((s, x) => s + (+x || 0), 0);
-  if (wd.at && t - wd.at < every - slack) { console.log(tag, `bebeu há ${Math.round((t - wd.at) / 60000)} min, espera o intervalo`); continue; }
   const goal = (r.trainWds || []).includes(now.wd) ? (+r.goalTrain || 3000) : (+r.goalRest || 2500);
   if (got >= goal) { console.log(tag, 'meta batida'); continue; }
   const cup = +r.cup || 250, left = goal - got, n = Math.ceil(left / cup);
@@ -60,7 +62,7 @@ for (const doc of snap.docs) {
       console.log('falhou um aparelho:', c);
     }
   }
-  if (!DRY) await doc.ref.update({ lastSent: t, tokens: keep });
+  if (!DRY) await doc.ref.update({ lastSent: t, lastSlot: slot, tokens: keep });
   console.log(`${tag} ${DRY ? 'enviaria' : 'enviado'} (${got}/${goal} ml)`);
 }
 console.log(`pronto: ${sent} notificação(ões).`);
